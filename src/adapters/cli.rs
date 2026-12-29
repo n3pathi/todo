@@ -1,5 +1,5 @@
 use crate::application::ports::TodoFilter;
-use crate::application::service::ToDoService;
+use crate::application::service::{AppError, ToDoService};
 use crate::domain::todo::ToDo;
 use std::error::Error;
 use std::fmt::Display;
@@ -64,7 +64,7 @@ impl Command {
         }
     }
 
-    pub(crate) fn run(self, service: &ToDoService) -> Result<(), Box<dyn Error + Send + Sync>> {
+    pub(crate) fn run(self, service: &ToDoService) -> Result<(), AppError> {
         match self {
             Self::Add { title } => println!("Added {}", format_todo(&service.create(title)?)),
             Self::List(filter) => {

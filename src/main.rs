@@ -40,5 +40,5 @@ fn main() -> ExitCode {
 fn run(command: Command) -> PortResult<()> {
     let service = ToDoService::new(Box::new(SqliteTodoRepository::new(database_path()?)?));
 
-    command.run(&service)
+    Ok(command.run(&service)?)
 }
