@@ -152,10 +152,7 @@ mod tests {
             ["milk", "eggs", "bread"].map(|title| insert(&repository, title));
         eggs.done = true;
         repository.save(eggs).unwrap();
-        assert_eq!(
-            repository.list(TodoFilter::Pending).unwrap(),
-            [milk, bread]
-        );
+        assert_eq!(repository.list(TodoFilter::Pending).unwrap(), [milk, bread]);
     }
 
     #[test]

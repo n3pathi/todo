@@ -125,7 +125,10 @@ mod tests {
     #[test]
     fn list_shows_pending_todos_unless_all_is_given() {
         assert_eq!(parse(&["list"]), Ok(Command::List(TodoFilter::Pending)));
-        assert_eq!(parse(&["list", "--all"]), Ok(Command::List(TodoFilter::All)));
+        assert_eq!(
+            parse(&["list", "--all"]),
+            Ok(Command::List(TodoFilter::All))
+        );
     }
 
     #[test]
