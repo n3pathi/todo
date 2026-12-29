@@ -1,3 +1,4 @@
+use crate::application::ports::TodoFilter;
 use crate::application::service::ToDoService;
 use crate::domain::todo::ToDo;
 use std::error::Error;
@@ -5,14 +6,14 @@ use std::fmt::Display;
 
 pub(crate) const USAGE: &str = "\
 Usage:
-  todo add <title>   Add a todo
-  todo list          List all todos
-  todo done <id>     Mark a todo as done";
+  todo add <title>    Add a todo
+  todo list [--all]   List pending todos, or all with --all
+  todo done <id>      Mark a todo as done";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Add { title: String },
-    List,
+    List(TodoFilter),
     Done { id: i64 },
 }
 
@@ -34,7 +35,7 @@ impl Display for ParseError {
             Self::MissingTitle => write!(f, "add needs a title"),
             Self::InvalidId(id) => write!(f, "invalid id: {id}"),
             Self::ExpectedOneId => write!(f, "done needs exactly one id"),
-            Self::UnexpectedArguments => write!(f, "list takes no arguments"),
+            Self::UnexpectedArguments => write!(f, "list only accepts --all"),
         }
     }
 }
@@ -50,7 +51,8 @@ impl Command {
             ["add", words @ ..] => Ok(Self::Add {
                 title: words.join(" "),
             }),
-            ["list"] => Ok(Self::List),
+            ["list"] => Ok(Self::List(TodoFilter::Pending)),
+            ["list", "--all"] => Ok(Self::List(TodoFilter::All)),
             ["done", id] => id
                 .parse()
                 .map(|id| Self::Done { id })
@@ -65,10 +67,14 @@ impl Command {
     pub(crate) fn run(self, service: &ToDoService) -> Result<(), Box<dyn Error + Send + Sync>> {
         match self {
             Self::Add { title } => println!("Added {}", format_todo(&service.create(title)?)),
-            Self::List => {
-                let todos = service.list()?;
+            Self::List(filter) => {
+                let todos = service.list(filter)?;
                 if todos.is_empty() {
-                    println!("No todos");
+                    let message = match filter {
+                        TodoFilter::All => "No todos",
+                        TodoFilter::Pending => "No pending todos",
+                    };
+                    println!("{message}");
                 }
                 for todo in &todos {
                     println!("{}", format_todo(todo));
@@ -117,12 +123,16 @@ mod tests {
     }
 
     #[test]
-    fn list_takes_no_arguments() {
-        assert_eq!(parse(&["list"]), Ok(Command::List));
-        assert_eq!(
-            parse(&["list", "all"]),
-            Err(ParseError::UnexpectedArguments)
-        );
+    fn list_shows_pending_todos_unless_all_is_given() {
+        assert_eq!(parse(&["list"]), Ok(Command::List(TodoFilter::Pending)));
+        assert_eq!(parse(&["list", "--all"]), Ok(Command::List(TodoFilter::All)));
+    }
+
+    #[test]
+    fn list_rejects_other_arguments() {
+        for args in [&["list", "all"][..], &["list", "--all", "x"]] {
+            assert_eq!(parse(args), Err(ParseError::UnexpectedArguments));
+        }
     }
 
     #[test]

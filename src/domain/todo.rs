@@ -54,3 +54,37 @@ impl ToDo {
         self.done = true;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_are_trimmed() {
+        let todo = NewToDo::new(" \tbuy  milk\n".to_owned()).unwrap();
+        assert_eq!(todo.title(), "buy  milk");
+    }
+
+    #[test]
+    fn blank_titles_are_rejected() {
+        for title in ["", "  ", "\t\n"] {
+            assert!(matches!(
+                NewToDo::new(title.to_owned()),
+                Err(DomainError::EmptyTitle)
+            ));
+        }
+    }
+
+    #[test]
+    fn new_todos_are_not_done() {
+        let todo = NewToDo::new("milk".to_owned()).unwrap().with_id(7);
+        assert_eq!(
+            todo,
+            ToDo {
+                id: 7,
+                title: "milk".to_owned(),
+                done: false,
+            }
+        );
+    }
+}

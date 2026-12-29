@@ -1,7 +1,7 @@
-use std::path::PathBuf;
-use rusqlite::{params, Connection, OptionalExtension};
-use crate::application::ports::{PortResult, ToDoRepository};
+use crate::application::ports::{PortResult, ToDoRepository, TodoFilter};
 use crate::domain::todo::{NewToDo, ToDo};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::path::PathBuf;
 
 pub(crate) struct SqliteTodoRepository {
     connection: Connection,
@@ -56,10 +56,16 @@ impl ToDoRepository for SqliteTodoRepository {
         Ok(todo)
     }
 
-    fn list(&self) -> PortResult<Vec<ToDo>> {
+    fn list(&self, filter: TodoFilter) -> PortResult<Vec<ToDo>> {
+        let sql = match filter {
+            TodoFilter::All => "SELECT id, title, done FROM todos ORDER BY id",
+            TodoFilter::Pending => {
+                "SELECT id, title, done FROM todos WHERE done = FALSE ORDER BY id"
+            }
+        };
         let todos = self
             .connection
-            .prepare("SELECT id, title, done FROM todos ORDER BY id ASC")?
+            .prepare(sql)?
             .query_map(params![], |row| {
                 Ok(ToDo {
                     id: row.get(0)?,
@@ -70,8 +76,6 @@ impl ToDoRepository for SqliteTodoRepository {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(todos)
     }
-
-    
 }
 
 #[cfg(test)]
@@ -133,18 +137,43 @@ mod tests {
         milk.title = "oat milk".to_owned();
         milk.done = true;
         repository.save(milk.clone()).unwrap();
-        assert_eq!(repository.list().unwrap(), [milk, eggs]);
+        assert_eq!(repository.list(TodoFilter::All).unwrap(), [milk, eggs]);
     }
 
     #[test]
     fn list_is_empty_without_todos() {
-        assert_eq!(repository().list().unwrap(), []);
+        assert_eq!(repository().list(TodoFilter::All).unwrap(), []);
+    }
+
+    #[test]
+    fn list_pending_leaves_out_done_todos() {
+        let repository = repository();
+        let [milk, mut eggs, bread] =
+            ["milk", "eggs", "bread"].map(|title| insert(&repository, title));
+        eggs.done = true;
+        repository.save(eggs).unwrap();
+        assert_eq!(
+            repository.list(TodoFilter::Pending).unwrap(),
+            [milk, bread]
+        );
+    }
+
+    #[test]
+    fn todos_are_kept_after_reopening_the_database() {
+        let path = std::env::temp_dir().join(format!("todo-reopen-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let milk = insert(&SqliteTodoRepository::new(path.clone()).unwrap(), "milk");
+        let todos = SqliteTodoRepository::new(path.clone())
+            .unwrap()
+            .list(TodoFilter::All);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(todos.unwrap(), [milk]);
     }
 
     #[test]
     fn list_returns_todos_in_insertion_order() {
         let repository = repository();
         let todos = ["milk", "eggs", "bread"].map(|title| insert(&repository, title));
-        assert_eq!(repository.list().unwrap(), todos);
+        assert_eq!(repository.list(TodoFilter::All).unwrap(), todos);
     }
 }
